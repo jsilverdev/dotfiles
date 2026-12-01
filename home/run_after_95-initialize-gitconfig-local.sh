@@ -1,4 +1,3 @@
-{{- if ne .chezmoi.os "windows" -}}
 #!/usr/bin/env sh
 set -eu
 
@@ -13,4 +12,3 @@ if command -v ssh-add >/dev/null 2>&1 && ssh-add -l >/dev/null 2>&1; then
     git config --file "$config" commit.gpgsign true
     git config --file "$config" tag.gpgsign true
 fi
-{{- end }}

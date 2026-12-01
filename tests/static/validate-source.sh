@@ -13,9 +13,44 @@ validate_shell() {
         tests/linux/run-ci.sh
         scripts/linux/cleanup-broken-managed-links.sh
         tests/static/validate-source.sh
+        home/run_after_95-initialize-gitconfig-local.sh
     )
     bash -n "${shell_files[@]}"
     shellcheck -x -S error "${shell_files[@]}"
+}
+
+validate_migration_scripts() {
+    local temporary_shell rendered_start status temp_dir
+    temp_dir="$(mktemp -d)"
+    temporary_shell="$repo_root/home/run_after_95-initialize-gitconfig-local.sh"
+    rendered_start="$(head -c 2 "$temporary_shell")"
+    [[ "$rendered_start" == "#!" ]] || { echo "Linux migration script has no first-byte shebang" >&2; return 1; }
+    [[ "$(head -c 1 "$repo_root/home/run_after_95-initialize-gitconfig-local.cmd")" == "@" ]] || return 1
+
+    mkdir -p "$temp_dir/bin"
+    cat > "$temp_dir/bin/ssh-add" <<'EOF'
+#!/bin/sh
+[ "${1:-}" = "-l" ] || exit 2
+exit "${FAKE_SSH_ADD_EXIT:-1}"
+EOF
+    chmod +x "$temp_dir/bin/ssh-add"
+
+    for status in 0 2; do
+        : > "$temp_dir/.gitconfig.local"
+        HOME="$temp_dir" FAKE_SSH_ADD_EXIT="$status" PATH="$temp_dir/bin:$PATH" sh "$temporary_shell"
+        if [[ "$status" == 0 ]]; then
+            [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get commit.gpgsign)" == true ]] || return 1
+            [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get tag.gpgsign)" == true ]] || return 1
+        else
+            [[ ! -s "$temp_dir/.gitconfig.local" ]] || return 1
+        fi
+    done
+
+    printf '[user]\\n\\tname = preserved\\n' > "$temp_dir/.gitconfig.local"
+    HOME="$temp_dir" FAKE_SSH_ADD_EXIT=0 PATH="$temp_dir/bin:$PATH" sh "$temporary_shell"
+    [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get user.name)" == preserved ]] || return 1
+    ! git config --no-includes --file "$temp_dir/.gitconfig.local" --get commit.gpgsign >/dev/null || return 1
+    rm -rf "$temp_dir"
 }
 
 validate_gitconfig_template() {
@@ -60,6 +95,7 @@ validate_chezmoi() {
         chezmoi --source "$repo_root" execute-template < "$template" >/dev/null
     done < <(find "$repo_root" -type f -name '*.tmpl' -print0)
     validate_gitconfig_template
+    validate_migration_scripts
 }
 
 case "${1:-all}" in

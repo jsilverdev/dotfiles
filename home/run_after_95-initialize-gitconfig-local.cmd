@@ -1,4 +1,3 @@
-{{- if eq .chezmoi.os "windows" -}}
 @echo off
 setlocal EnableExtensions
 rem Migrate only the legacy empty .gitconfig.local.
@@ -16,4 +15,3 @@ git config --file "%CONFIG%" commit.gpgsign true
 if errorlevel 1 exit /b 1
 git config --file "%CONFIG%" tag.gpgsign true
 exit /b %ERRORLEVEL%
-{{- end }}

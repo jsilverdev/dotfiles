@@ -2,8 +2,10 @@
 .zshenv
 .config/zsh
 .config/sheldon
+run_after_95-initialize-gitconfig-local.sh
 {{- else }}
 .config/pwsh
+run_after_95-initialize-gitconfig-local.cmd
 .wslconfig
 .chezmoiscripts
 .chezmoiscripts/run_after_90-deploy-pwsh.cmd.tmpl
