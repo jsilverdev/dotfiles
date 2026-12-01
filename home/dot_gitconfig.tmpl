@@ -20,3 +20,11 @@
 	side-by-side = true
 [include]
 	path = ~/.gitconfig.local
+[credential]
+	# Reset inherited helpers, including those in older local configs.
+	helper =
+{{- if eq .chezmoi.os "windows" }}
+	helper = manager
+{{- else }}
+	helper = store
+{{- end }}

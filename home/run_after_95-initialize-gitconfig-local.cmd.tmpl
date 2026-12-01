@@ -1,12 +1,11 @@
-{{- if eq .chezmoi.os "windows" }}
+{{- if eq .chezmoi.os "windows" -}}
 @echo off
 setlocal EnableExtensions
+rem Migrate only the legacy empty .gitconfig.local.
 set "CONFIG=%USERPROFILE%\.gitconfig.local"
 if not exist "%CONFIG%" exit /b 0
 for %%F in ("%CONFIG%") do if %%~zF GTR 0 exit /b 0
 
-git config --file "%CONFIG%" credential.helper manager
-if errorlevel 1 exit /b 1
 where ssh-add >nul 2>&1
 if errorlevel 1 exit /b 0
 ssh-add -l >nul 2>&1

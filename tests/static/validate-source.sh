@@ -19,9 +19,10 @@ validate_shell() {
 }
 
 validate_gitconfig_template() {
-    local temp_dir template result helper status
+    local temp_dir template common result status helper
     temp_dir="$(mktemp -d)"
     template="$repo_root/home/create_dot_gitconfig.local.tmpl"
+    common="$repo_root/home/dot_gitconfig.tmpl"
     mkdir -p "$temp_dir/bin"
     cat > "$temp_dir/bin/ssh-add" <<'EOF'
 #!/bin/sh
@@ -30,12 +31,16 @@ exit "${FAKE_SSH_ADD_EXIT:-1}"
 EOF
     chmod +x "$temp_dir/bin/ssh-add"
 
-    for status in 0 1; do
+    chezmoi --source "$repo_root" execute-template < "$common" > "$temp_dir/gitconfig"
+    helper="$(git config --no-includes --file "$temp_dir/gitconfig" --get credential.helper)"
+    [[ "$helper" == "store" ]] || { echo "unexpected Linux credential helper: $helper" >&2; return 1; }
+    [[ "$(git config --no-includes --file "$temp_dir/gitconfig" --get-all credential.helper | wc -l)" -eq 2 ]] || return 1
+
+    for status in 0 1 2; do
         FAKE_SSH_ADD_EXIT="$status" PATH="$temp_dir/bin:$PATH" \
-            chezmoi --source "$repo_root" execute-template < "$template" > "$temp_dir/gitconfig"
-        result="$temp_dir/gitconfig"
-        helper="$(git config --no-includes --file "$result" --get credential.helper)"
-        [[ "$helper" == "store" ]] || { echo "unexpected Linux credential helper: $helper" >&2; return 1; }
+            chezmoi --source "$repo_root" execute-template < "$template" > "$temp_dir/gitconfig.local"
+        result="$temp_dir/gitconfig.local"
+        ! git config --no-includes --file "$result" --get credential.helper >/dev/null || return 1
         if [[ "$status" == 0 ]]; then
             [[ "$(git config --no-includes --file "$result" --get gpg.format)" == ssh ]] || return 1
             [[ "$(git config --no-includes --file "$result" --get commit.gpgsign)" == true ]] || return 1

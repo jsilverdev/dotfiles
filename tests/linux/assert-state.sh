@@ -37,7 +37,7 @@ required_files=(
     "$HOME/.codex/skills/mule-munit/agents/openai.yaml"
 )
 for path in "${required_files[@]}"; do [[ -f "$path" ]] || fail "expected deployed file is missing: $path"; done
-[[ "$(git config --no-includes --file "$HOME/.gitconfig.local" --get credential.helper)" == "store" ]] || fail "Linux credential helper is not store"
+[[ "$(git config --no-includes --file "$HOME/.gitconfig" --get credential.helper)" == "store" ]] || fail "Linux credential helper is not store"
 
 while IFS= read -r requirement; do
     [[ -n "$requirement" && "$requirement" != \#* ]] || continue

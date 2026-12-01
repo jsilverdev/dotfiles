@@ -2,12 +2,7 @@
 {{- if lookPath "ssh-add" -}}
 {{- $sshAgentReady = exec "ssh-add" "-l" -}}
 {{- end -}}
-[credential]
-{{- if eq .chezmoi.os "windows" }}
-	helper = manager
-{{- else }}
-	helper = store
-{{- end }}
+# Machine-specific settings; created once and never overwritten by chezmoi.
 {{- if $sshAgentReady }}
 [gpg]
 	format = ssh
