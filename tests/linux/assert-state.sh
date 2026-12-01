@@ -37,6 +37,7 @@ required_files=(
     "$HOME/.codex/skills/mule-munit/agents/openai.yaml"
 )
 for path in "${required_files[@]}"; do [[ -f "$path" ]] || fail "expected deployed file is missing: $path"; done
+[[ "$(git config --no-includes --file "$HOME/.gitconfig" --get credential.helper)" == "store" ]] || fail "Linux credential helper is not store"
 
 while IFS= read -r requirement; do
     [[ -n "$requirement" && "$requirement" != \#* ]] || continue
@@ -51,9 +52,15 @@ done < "$repo_root/scripts/linux/required-commands.txt"
 if [[ "$expected_distro" == "arch" ]]; then command -v yay >/dev/null 2>&1 || fail "yay is unavailable on Arch"; fi
 
 assert_clean() {
-    local status
-    status="$(chezmoi status)"
-    [[ -z "$status" ]] || fail "chezmoi status is not clean: $status"
+    local status line
+    status="$(chezmoi status --exclude=scripts)"
+    # For create-only files, changes to user-owned content are reported
+    # in the first column only; only pending target changes matter.
+    while IFS= read -r line; do
+        [[ -z "$line" ]] && continue
+        [[ "${#line}" -ge 2 && "${line:1:1}" == " " ]] ||
+            fail "chezmoi has pending target changes: $line"
+    done <<< "$status"
 }
 
 chezmoi apply

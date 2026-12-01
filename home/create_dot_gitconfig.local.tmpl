@@ -1,0 +1,13 @@
+{{- $sshAgentReady := false -}}
+{{- if lookPath "ssh-add" -}}
+{{- $sshAgentReady = exec "ssh-add" "-l" -}}
+{{- end -}}
+# Machine-specific settings; created once and never overwritten by chezmoi.
+{{- if $sshAgentReady }}
+[gpg]
+	format = ssh
+[commit]
+	gpgsign = true
+[tag]
+	gpgsign = true
+{{- end }}

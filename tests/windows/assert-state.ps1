@@ -71,6 +71,10 @@ foreach ($path in $requiredFiles) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { Fail "expected deployed file is missing: $path" }
 }
 
+$gitConfig = Join-Path $HOME ".gitconfig"
+$credentialHelper = (& git config --no-includes --file $gitConfig --get credential.helper)
+if ($LASTEXITCODE -ne 0 -or $credentialHelper -ne "manager") { Fail "Windows credential helper is not manager" }
+
 $runtimeFiles = @(
     (Join-Path $HOME ".config\pwsh\env.ps1"),
     (Join-Path $HOME ".config\pwsh\lib\helpers.ps1"),
