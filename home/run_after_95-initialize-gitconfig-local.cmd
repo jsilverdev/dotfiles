@@ -1,9 +1,11 @@
 @echo off
 setlocal EnableExtensions
-rem Migrate only the legacy empty .gitconfig.local.
+rem Initialize only configs with no Git entries; preserve existing settings.
 set "CONFIG=%USERPROFILE%\.gitconfig.local"
 if not exist "%CONFIG%" exit /b 0
-for %%F in ("%CONFIG%") do if %%~zF GTR 0 exit /b 0
+git config --no-includes --file "%CONFIG%" --list >nul 2>&1
+if errorlevel 1 exit /b 0
+for /f "delims=" %%L in ('git config --no-includes --file "%CONFIG%" --list') do exit /b 0
 
 where ssh-add >nul 2>&1
 if errorlevel 1 exit /b 0
