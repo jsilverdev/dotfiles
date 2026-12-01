@@ -3,9 +3,9 @@
 	email = jrp8900@gmail.com
 	signingkey = ~/.ssh/jsilverdev.pub
 [credential]
-	helper = store
+	helper = manager
 [credential "helperselector"]
-	selected = store
+	selected = manager
 [init]
 	defaultBranch = main
 [core]
