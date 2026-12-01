@@ -99,6 +99,17 @@ validate_chezmoi() {
     done < <(find "$repo_root" -type f -name '*.tmpl' -print0)
     validate_gitconfig_template
     validate_migration_scripts
+    # Ignore patterns must match chezmoi's stripped *target* script names.
+    local managed_scripts
+    managed_scripts="$(chezmoi --source "$repo_root" managed --include=scripts --path-style=source-relative)"
+    if grep -Fq "run_after_95-initialize-gitconfig-local.cmd" <<< "$managed_scripts"; then
+        echo "Windows CMD migration script must be ignored on Linux" >&2
+        return 1
+    fi
+    if ! grep -Fq "run_after_95-initialize-gitconfig-local.sh" <<< "$managed_scripts"; then
+        echo "Linux migration script not managed on Linux" >&2
+        return 1
+    fi
 }
 
 case "${1:-all}" in

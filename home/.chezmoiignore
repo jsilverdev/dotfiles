@@ -2,9 +2,11 @@
 .zshenv
 .config/zsh
 .config/sheldon
+95-initialize-gitconfig-local.sh
 run_after_95-initialize-gitconfig-local.sh
 {{- else }}
 .config/pwsh
+95-initialize-gitconfig-local.cmd
 run_after_95-initialize-gitconfig-local.cmd
 .wslconfig
 .chezmoiscripts
