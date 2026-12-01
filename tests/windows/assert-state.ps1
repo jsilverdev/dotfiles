@@ -81,12 +81,14 @@ $fixture = Join-Path $env:RUNNER_TEMP ("gitconfig-migration-" + [Guid]::NewGuid(
 New-Item -ItemType Directory -Path $fixture -Force | Out-Null
 $oldUserProfile = $env:USERPROFILE
 $oldPath = $env:PATH
+$oldPathExt = $env:PATHEXT
 $oldFakeExit = $env:FAKE_SSH_ADD_EXIT
 try {
     $localConfig = Join-Path $fixture ".gitconfig.local"
     Set-Content -LiteralPath (Join-Path $fixture "ssh-add.cmd") -Encoding ascii -Value @("@echo off", "exit /b %FAKE_SSH_ADD_EXIT%")
     $env:USERPROFILE = $fixture
     $env:PATH = "$fixture;$oldPath"
+    $env:PATHEXT = ".CMD;$oldPathExt"
     $env:FAKE_SSH_ADD_EXIT = "0"
     Set-Content -LiteralPath $localConfig -Value "# Machine-specific settings"
     & $migration
@@ -110,6 +112,7 @@ try {
 finally {
     $env:USERPROFILE = $oldUserProfile
     $env:PATH = $oldPath
+    $env:PATHEXT = $oldPathExt
     $env:FAKE_SSH_ADD_EXIT = $oldFakeExit
     Remove-Item -LiteralPath $fixture -Recurse -Force -ErrorAction SilentlyContinue
 }
