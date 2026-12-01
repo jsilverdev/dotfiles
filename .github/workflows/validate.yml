@@ -94,23 +94,7 @@ jobs:
           persist-credentials: false
 
       - name: Exercise bootstrap and update
-        id: linux_ci
-        shell: bash
-        run: |
-          set +e
-          bash tests/linux/run-ci.sh "${{ matrix.distro }}" "$GITHUB_SHA" 2>&1 | tee "$RUNNER_TEMP/linux-ci.log"
-          result="${PIPESTATUS[0]}"
-          set -e
-          if [[ "$result" -ne 0 ]]; then
-            detail="$(tail -n 5 "$RUNNER_TEMP/linux-ci.log" | tr '\n' ' ' | tr -cd '[:print:]' | cut -c 1-140)"
-            printf 'detail=%s\n' "$detail" >> "$GITHUB_OUTPUT"
-          fi
-          exit "$result"
-
-      - if: failure() && steps.linux_ci.outputs.detail != ''
-        name: 'Linux failure detail: ${{ steps.linux_ci.outputs.detail }}'
-        shell: bash
-        run: echo 'See failed step for full output.'
+        run: bash tests/linux/run-ci.sh "${{ matrix.distro }}" "$GITHUB_SHA"
 
   windows:
     runs-on: windows-2025
