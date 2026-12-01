@@ -25,6 +25,7 @@
 	helper =
 {{- if eq .chezmoi.os "windows" }}
 	helper = manager
+	gitHubAccountFiltering = false
 {{- else }}
 	helper = store
 {{- end }}

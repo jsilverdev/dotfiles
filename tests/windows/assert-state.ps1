@@ -74,6 +74,8 @@ foreach ($path in $requiredFiles) {
 $gitConfig = Join-Path $HOME ".gitconfig"
 $credentialHelper = (& git config --no-includes --file $gitConfig --get credential.helper)
 if ($LASTEXITCODE -ne 0 -or $credentialHelper -ne "manager") { Fail "Windows credential helper is not manager" }
+$githubAccountFiltering = (& git config --no-includes --file $gitConfig --get credential.gitHubAccountFiltering)
+if ($LASTEXITCODE -ne 0 -or $githubAccountFiltering -ne "false") { Fail "Windows GCM GitHub account filtering must be disabled" }
 
 # Exercise migration with a comment-only create-only file and a simulated SSH agent.
 $migration = Join-Path $RepoRoot "home\run_after_95-initialize-gitconfig-local.cmd"

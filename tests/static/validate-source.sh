@@ -91,6 +91,7 @@ EOF
     chezmoi --source "$repo_root" execute-template < "$common" > "$temp_dir/gitconfig"
     helper="$(git config --no-includes --file "$temp_dir/gitconfig" --get credential.helper)"
     [[ "$helper" == "store" ]] || { echo "unexpected Linux credential helper: $helper" >&2; return 1; }
+    ! git config --no-includes --file "$temp_dir/gitconfig" --get credential.gitHubAccountFiltering >/dev/null || return 1
     [[ "$(git config --no-includes --file "$temp_dir/gitconfig" --get-all credential.helper | wc -l)" -eq 2 ]] || return 1
 
     for status in 0 1 2; do
