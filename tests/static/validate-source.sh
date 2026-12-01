@@ -46,7 +46,7 @@ EOF
         fi
     done
 
-    printf '[user]\\n\\tname = preserved\\n' > "$temp_dir/.gitconfig.local"
+    printf '[user]\n\tname = preserved\n' > "$temp_dir/.gitconfig.local"
     HOME="$temp_dir" FAKE_SSH_ADD_EXIT=0 PATH="$temp_dir/bin:$PATH" sh "$temporary_shell"
     [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get user.name)" == preserved ]] || return 1
     ! git config --no-includes --file "$temp_dir/.gitconfig.local" --get commit.gpgsign >/dev/null || return 1
