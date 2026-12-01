@@ -1,0 +1,15 @@
+{{- if ne .chezmoi.os "windows" }}
+#!/usr/bin/env sh
+set -eu
+
+config="$HOME/.gitconfig.local"
+[ -f "$config" ] || exit 0
+[ ! -s "$config" ] || exit 0
+
+git config --file "$config" credential.helper store
+if command -v ssh-add >/dev/null 2>&1 && ssh-add -l >/dev/null 2>&1; then
+    git config --file "$config" gpg.format ssh
+    git config --file "$config" commit.gpgsign true
+    git config --file "$config" tag.gpgsign true
+fi
+{{- end }}
