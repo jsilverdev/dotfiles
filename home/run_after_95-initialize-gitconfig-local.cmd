@@ -9,7 +9,7 @@ for /f "delims=" %%L in ('git config --no-includes --file "%CONFIG%" --list') do
 
 where ssh-add >nul 2>&1
 if errorlevel 1 exit /b 0
-ssh-add -l >nul 2>&1
+(call ssh-add -l) >nul 2>&1
 if errorlevel 1 exit /b 0
 git config --file "%CONFIG%" gpg.format ssh
 if errorlevel 1 exit /b 1
