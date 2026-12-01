@@ -95,19 +95,20 @@ try {
     if ($LASTEXITCODE -ne 0) { Fail "comment-only gitconfig migration failed" }
     if ((& git config --no-includes --file $localConfig --get commit.gpgsign) -ne "true") { Fail "comment-only gitconfig did not enable SSH signing" }
 
-    Set-Content -LiteralPath $localConfig -Value @("[user]", "    name = preserved")
+    Set-Content -LiteralPath $localConfig -Value @("[user]", "    name = preserved", "[gpg]", "    format = openpgp", "[commit]", "    gpgsign = false", "[tag]", "    gpgsign = false")
     & $migration
     if ($LASTEXITCODE -ne 0) { Fail "existing gitconfig migration failed" }
-    if ((& git config --no-includes --file $localConfig --get user.name) -ne "preserved") { Fail "existing gitconfig was modified" }
-    & git config --no-includes --file $localConfig --get commit.gpgsign *> $null
-    if ($LASTEXITCODE -eq 0) { Fail "SSH signing was unexpectedly enabled in an existing config" }
+    if ((& git config --no-includes --file $localConfig --get user.name) -ne "preserved") { Fail "existing user settings were lost" }
+    if ((& git config --no-includes --file $localConfig --get gpg.format) -ne "ssh") { Fail "existing config did not switch to SSH signing" }
+    if ((& git config --no-includes --file $localConfig --get commit.gpgsign) -ne "true") { Fail "existing config did not enable commit signing" }
+    if ((& git config --no-includes --file $localConfig --get tag.gpgsign) -ne "true") { Fail "existing config did not enable tag signing" }
 
-    Set-Content -LiteralPath $localConfig -Value "# Machine-specific settings"
+    Set-Content -LiteralPath $localConfig -Value @("[user]", "    name = preserved", "[commit]", "    gpgsign = false")
     $env:FAKE_SSH_ADD_EXIT = "1"
     & $migration
     if ($LASTEXITCODE -ne 0) { Fail "migration without agent keys failed" }
-    & git config --no-includes --file $localConfig --get commit.gpgsign *> $null
-    if ($LASTEXITCODE -eq 0) { Fail "SSH signing was enabled without agent keys" }
+    if ((& git config --no-includes --file $localConfig --get user.name) -ne "preserved") { Fail "existing user settings changed without agent keys" }
+    if ((& git config --no-includes --file $localConfig --get commit.gpgsign) -ne "false") { Fail "SSH signing was enabled without agent keys" }
 }
 finally {
     $env:USERPROFILE = $oldUserProfile
