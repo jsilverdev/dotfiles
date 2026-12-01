@@ -27,6 +27,9 @@ validate_migration_scripts() {
     [[ "$rendered_start" == "#!" ]] || { echo "Linux migration script has no first-byte shebang" >&2; return 1; }
     [[ "$(head -c 1 "$repo_root/home/run_after_95-initialize-gitconfig-local.cmd")" == "@" ]] || return 1
 
+    # Execute via the kernel (not 'sh script') to catch exec format errors.
+    cp "$temporary_shell" "$temp_dir/migrate.sh"
+    chmod +x "$temp_dir/migrate.sh"
     mkdir -p "$temp_dir/bin"
     cat > "$temp_dir/bin/ssh-add" <<'EOF'
 #!/bin/sh
@@ -37,7 +40,7 @@ EOF
 
     for status in 0 2; do
         : > "$temp_dir/.gitconfig.local"
-        HOME="$temp_dir" FAKE_SSH_ADD_EXIT="$status" PATH="$temp_dir/bin:$PATH" sh "$temporary_shell"
+        HOME="$temp_dir" FAKE_SSH_ADD_EXIT="$status" PATH="$temp_dir/bin:$PATH" "$temp_dir/migrate.sh"
         if [[ "$status" == 0 ]]; then
             [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get commit.gpgsign)" == true ]] || return 1
             [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get tag.gpgsign)" == true ]] || return 1
@@ -47,7 +50,7 @@ EOF
     done
 
     printf '[user]\n\tname = preserved\n' > "$temp_dir/.gitconfig.local"
-    HOME="$temp_dir" FAKE_SSH_ADD_EXIT=0 PATH="$temp_dir/bin:$PATH" sh "$temporary_shell"
+    HOME="$temp_dir" FAKE_SSH_ADD_EXIT=0 PATH="$temp_dir/bin:$PATH" "$temp_dir/migrate.sh"
     [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get user.name)" == preserved ]] || return 1
     ! git config --no-includes --file "$temp_dir/.gitconfig.local" --get commit.gpgsign >/dev/null || return 1
     rm -rf "$temp_dir"
