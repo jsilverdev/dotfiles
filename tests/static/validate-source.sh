@@ -60,10 +60,18 @@ EOF
     HOME="$temp_dir" FAKE_SSH_ADD_EXIT=0 PATH="$temp_dir/bin:$PATH" "$temp_dir/migrate.sh"
     [[ "$(cat "$temp_dir/.gitconfig.local")" == '[invalid' ]] || return 1
 
-    printf '[user]\n\tname = preserved\n' > "$temp_dir/.gitconfig.local"
+    printf '[user]\n\tname = preserved\n[gpg]\n\tformat = openpgp\n[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n' > "$temp_dir/.gitconfig.local"
     HOME="$temp_dir" FAKE_SSH_ADD_EXIT=0 PATH="$temp_dir/bin:$PATH" "$temp_dir/migrate.sh"
     [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get user.name)" == preserved ]] || return 1
-    ! git config --no-includes --file "$temp_dir/.gitconfig.local" --get commit.gpgsign >/dev/null || return 1
+    [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get gpg.format)" == ssh ]] || return 1
+    [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get commit.gpgsign)" == true ]] || return 1
+    [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get tag.gpgsign)" == true ]] || return 1
+
+    # Without agent keys, existing settings are left unchanged.
+    printf '[user]\n\tname = preserved\n[commit]\n\tgpgsign = false\n' > "$temp_dir/.gitconfig.local"
+    HOME="$temp_dir" FAKE_SSH_ADD_EXIT=2 PATH="$temp_dir/bin:$PATH" "$temp_dir/migrate.sh"
+    [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get user.name)" == preserved ]] || return 1
+    [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get commit.gpgsign)" == false ]] || return 1
     rm -rf "$temp_dir"
 }
 
@@ -83,6 +91,7 @@ EOF
     chezmoi --source "$repo_root" execute-template < "$common" > "$temp_dir/gitconfig"
     helper="$(git config --no-includes --file "$temp_dir/gitconfig" --get credential.helper)"
     [[ "$helper" == "store" ]] || { echo "unexpected Linux credential helper: $helper" >&2; return 1; }
+    ! git config --no-includes --file "$temp_dir/gitconfig" --get credential.gitHubAccountFiltering >/dev/null || return 1
     [[ "$(git config --no-includes --file "$temp_dir/gitconfig" --get-all credential.helper | wc -l)" -eq 2 ]] || return 1
 
     for status in 0 1 2; do
