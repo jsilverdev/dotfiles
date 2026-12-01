@@ -75,6 +75,48 @@ $gitConfig = Join-Path $HOME ".gitconfig"
 $credentialHelper = (& git config --no-includes --file $gitConfig --get credential.helper)
 if ($LASTEXITCODE -ne 0 -or $credentialHelper -ne "manager") { Fail "Windows credential helper is not manager" }
 
+# Exercise migration with a comment-only create-only file and a simulated SSH agent.
+$migration = Join-Path $RepoRoot "home\run_after_95-initialize-gitconfig-local.cmd"
+$fixture = Join-Path $env:RUNNER_TEMP ("gitconfig-migration-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $fixture -Force | Out-Null
+$oldUserProfile = $env:USERPROFILE
+$oldPath = $env:PATH
+$oldPathExt = $env:PATHEXT
+$oldFakeExit = $env:FAKE_SSH_ADD_EXIT
+try {
+    $localConfig = Join-Path $fixture ".gitconfig.local"
+    Set-Content -LiteralPath (Join-Path $fixture "ssh-add.cmd") -Encoding ascii -Value @("@echo off", "exit /b %FAKE_SSH_ADD_EXIT%")
+    $env:USERPROFILE = $fixture
+    $env:PATH = "$fixture;$oldPath"
+    $env:PATHEXT = ".CMD;$oldPathExt"
+    $env:FAKE_SSH_ADD_EXIT = "0"
+    Set-Content -LiteralPath $localConfig -Value "# Machine-specific settings"
+    & $migration
+    if ($LASTEXITCODE -ne 0) { Fail "comment-only gitconfig migration failed" }
+    if ((& git config --no-includes --file $localConfig --get commit.gpgsign) -ne "true") { Fail "comment-only gitconfig did not enable SSH signing" }
+
+    Set-Content -LiteralPath $localConfig -Value @("[user]", "    name = preserved")
+    & $migration
+    if ($LASTEXITCODE -ne 0) { Fail "existing gitconfig migration failed" }
+    if ((& git config --no-includes --file $localConfig --get user.name) -ne "preserved") { Fail "existing gitconfig was modified" }
+    & git config --no-includes --file $localConfig --get commit.gpgsign *> $null
+    if ($LASTEXITCODE -eq 0) { Fail "SSH signing was unexpectedly enabled in an existing config" }
+
+    Set-Content -LiteralPath $localConfig -Value "# Machine-specific settings"
+    $env:FAKE_SSH_ADD_EXIT = "1"
+    & $migration
+    if ($LASTEXITCODE -ne 0) { Fail "migration without agent keys failed" }
+    & git config --no-includes --file $localConfig --get commit.gpgsign *> $null
+    if ($LASTEXITCODE -eq 0) { Fail "SSH signing was enabled without agent keys" }
+}
+finally {
+    $env:USERPROFILE = $oldUserProfile
+    $env:PATH = $oldPath
+    $env:PATHEXT = $oldPathExt
+    $env:FAKE_SSH_ADD_EXIT = $oldFakeExit
+    Remove-Item -LiteralPath $fixture -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 $runtimeFiles = @(
     (Join-Path $HOME ".config\pwsh\env.ps1"),
     (Join-Path $HOME ".config\pwsh\lib\helpers.ps1"),

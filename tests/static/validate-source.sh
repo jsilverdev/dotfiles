@@ -49,6 +49,17 @@ EOF
         fi
     done
 
+    # create_ template writes a comment, so it must remain eligible for migration.
+    printf '%s\n' '# Machine-specific settings; created once and never overwritten by chezmoi.' > "$temp_dir/.gitconfig.local"
+    HOME="$temp_dir" FAKE_SSH_ADD_EXIT=0 PATH="$temp_dir/bin:$PATH" "$temp_dir/migrate.sh"
+    [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get gpg.format)" == ssh ]] || return 1
+    [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get commit.gpgsign)" == true ]] || return 1
+
+    # Malformed local configs must not be modified either.
+    printf '[invalid\n' > "$temp_dir/.gitconfig.local"
+    HOME="$temp_dir" FAKE_SSH_ADD_EXIT=0 PATH="$temp_dir/bin:$PATH" "$temp_dir/migrate.sh"
+    [[ "$(cat "$temp_dir/.gitconfig.local")" == '[invalid' ]] || return 1
+
     printf '[user]\n\tname = preserved\n' > "$temp_dir/.gitconfig.local"
     HOME="$temp_dir" FAKE_SSH_ADD_EXIT=0 PATH="$temp_dir/bin:$PATH" "$temp_dir/migrate.sh"
     [[ "$(git config --no-includes --file "$temp_dir/.gitconfig.local" --get user.name)" == preserved ]] || return 1
