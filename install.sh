@@ -190,7 +190,24 @@ install_fzf() {
 }
 install_vivid() { local a; a="$(debian_release_arch)"; install_github_deb_asset "sharkdp/vivid" "vivid_.*_${a}\\.deb$"; }
 install_delta() { local a; a="$(debian_release_arch)"; install_github_deb_asset "dandavison/delta" "git-delta_.*_${a}\\.deb$"; }
-install_starship() { curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b "$HOME/.local/bin"; }
+install_starship() {
+    local installer attempt
+    installer="$(mktemp)"
+    if ! curl --retry 4 --retry-delay 2 --retry-all-errors -fsSL https://starship.rs/install.sh -o "$installer"; then
+        rm -f "$installer"
+        return 1
+    fi
+    # The upstream installer downloads a release asset; retry transient failures.
+    for attempt in 1 2 3; do
+        if sh "$installer" -y -b "$HOME/.local/bin"; then
+            rm -f "$installer"
+            return 0
+        fi
+        (( attempt < 3 )) && sleep "$attempt"
+    done
+    rm -f "$installer"
+    return 1
+}
 install_sheldon() {
     local -a args=(--repo rossmacarthur/sheldon --to "$HOME/.local/bin")
     updates_enabled && args+=(--force)
