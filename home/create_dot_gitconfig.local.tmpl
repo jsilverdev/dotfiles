@@ -1,0 +1,18 @@
+{{- $sshAgentReady := false -}}
+{{- if lookPath "ssh-add" -}}
+{{- $sshAgentReady = exec "ssh-add" "-l" -}}
+{{- end -}}
+[credential]
+{{- if eq .chezmoi.os "windows" }}
+	helper = manager
+{{- else }}
+	helper = store
+{{- end }}
+{{- if $sshAgentReady }}
+[gpg]
+	format = ssh
+[commit]
+	gpgsign = true
+[tag]
+	gpgsign = true
+{{- end }}

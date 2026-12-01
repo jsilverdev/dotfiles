@@ -1,17 +1,7 @@
-{{- $sshAgentReady := false -}}
-{{- if lookPath "ssh-add" -}}
-{{- $sshAgentReady = exec "ssh-add" "-l" -}}
-{{- end -}}
 [user]
 	name = Julio Rios
 	email = jrp8900@gmail.com
 	signingkey = ~/.ssh/jsilverdev.pub
-[credential]
-{{- if eq .chezmoi.os "windows" }}
-	helper = manager
-{{- else }}
-	helper = store
-{{- end }}
 [init]
 	defaultBranch = main
 [core]
@@ -30,11 +20,3 @@
 	side-by-side = true
 [include]
 	path = ~/.gitconfig.local
-{{- if $sshAgentReady }}
-[gpg]
-	format = ssh
-[commit]
-	gpgsign = true
-[tag]
-	gpgsign = true
-{{- end }}

@@ -21,7 +21,7 @@ validate_shell() {
 validate_gitconfig_template() {
     local temp_dir template result helper status
     temp_dir="$(mktemp -d)"
-    template="$repo_root/home/dot_gitconfig.tmpl"
+    template="$repo_root/home/create_dot_gitconfig.local.tmpl"
     mkdir -p "$temp_dir/bin"
     cat > "$temp_dir/bin/ssh-add" <<'EOF'
 #!/bin/sh
