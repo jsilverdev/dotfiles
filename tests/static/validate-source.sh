@@ -18,11 +18,43 @@ validate_shell() {
     shellcheck -x -S error "${shell_files[@]}"
 }
 
+validate_gitconfig_template() {
+    local temp_dir template result helper status
+    temp_dir="$(mktemp -d)"
+    template="$repo_root/home/dot_gitconfig.tmpl"
+    mkdir -p "$temp_dir/bin"
+    cat > "$temp_dir/bin/ssh-add" <<'EOF'
+#!/bin/sh
+[ "${1:-}" = "-l" ] || exit 2
+exit "${FAKE_SSH_ADD_EXIT:-1}"
+EOF
+    chmod +x "$temp_dir/bin/ssh-add"
+
+    for status in 0 1; do
+        FAKE_SSH_ADD_EXIT="$status" PATH="$temp_dir/bin:$PATH" \
+            chezmoi --source "$repo_root" execute-template < "$template" > "$temp_dir/gitconfig"
+        result="$temp_dir/gitconfig"
+        helper="$(git config --no-includes --file "$result" --get credential.helper)"
+        [[ "$helper" == "store" ]] || { echo "unexpected Linux credential helper: $helper" >&2; return 1; }
+        if [[ "$status" == 0 ]]; then
+            [[ "$(git config --no-includes --file "$result" --get gpg.format)" == ssh ]] || return 1
+            [[ "$(git config --no-includes --file "$result" --get commit.gpgsign)" == true ]] || return 1
+            [[ "$(git config --no-includes --file "$result" --get tag.gpgsign)" == true ]] || return 1
+        else
+            ! git config --no-includes --file "$result" --get gpg.format >/dev/null || return 1
+            ! git config --no-includes --file "$result" --get commit.gpgsign >/dev/null || return 1
+            ! git config --no-includes --file "$result" --get tag.gpgsign >/dev/null || return 1
+        fi
+    done
+    rm -rf -- "$temp_dir"
+}
+
 validate_chezmoi() {
     chezmoi --source "$repo_root" managed >/dev/null
     while IFS= read -r -d '' template; do
         chezmoi --source "$repo_root" execute-template < "$template" >/dev/null
     done < <(find "$repo_root" -type f -name '*.tmpl' -print0)
+    validate_gitconfig_template
 }
 
 case "${1:-all}" in
