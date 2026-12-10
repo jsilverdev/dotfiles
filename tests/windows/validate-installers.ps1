@@ -87,7 +87,7 @@ if (Get-Command jq -ErrorAction SilentlyContinue) {
         $before = [IO.File]::ReadAllText($target)
         [IO.File]::WriteAllText($config, '{invalid')
         $failed = $false
-        try { Merge-WindowsTerminalSettings -Source $config -Destination $target } catch { $failed = $true }
+        try { Merge-WindowsTerminalSettings -Source $config -Destination $target 2>$null } catch { $failed = $true }
         Assert ($failed -and [IO.File]::ReadAllText($target) -eq $before) "Failed merge modified original settings."
     }
     finally {
@@ -95,4 +95,7 @@ if (Get-Command jq -ErrorAction SilentlyContinue) {
     }
 }
 else { throw "jq is required for terminal merge regression tests." }
+# A handled negative test can leave a nonzero native jq exit code in
+# LASTEXITCODE; signal success explicitly only after every assertion passed.
 Write-Host "WinGet and Windows Terminal regression tests passed."
+exit 0
