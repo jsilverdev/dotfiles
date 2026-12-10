@@ -67,7 +67,7 @@ jobs:
         run: python3 tests/static/validate-manifests.py
 
       - name: Test manifest validation
-        run: python3 -m unittest discover -s tests/static -p 'test-*.py'
+        run: python3 -m unittest discover -s tests/static -p 'test_*.py'
 
       - name: Validate encoded PowerShell bridge
         run: python3 tests/static/check-powershell-bridge.py
