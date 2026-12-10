@@ -8,7 +8,7 @@ $ast = [System.Management.Automation.Language.Parser]::ParseFile($source, [ref]$
 if ($parseErrors.Count -ne 0) { throw "install.ps1 contains parser errors." }
 
 # Load function definitions only; never execute the installer itself.
-foreach ($name in @("Test-WinGetPackageInstalled", "Install-WithWinget", "Merge-WindowsTerminalSettings")) {
+foreach ($name in @("Test-WinGetPackageInstalled", "Install-WithWinget", "Merge-WindowsTerminalSettings", "Install-OptionalApps")) {
     $definition = $ast.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
     if ($null -eq $definition) { throw "Missing function $name." }
     . ([scriptblock]::Create($definition.Extent.Text))
@@ -95,6 +95,53 @@ if (Get-Command jq -ErrorAction SilentlyContinue) {
     }
 }
 else { throw "jq is required for terminal merge regression tests." }
+# The interactive options are tested with synthetic manifest entries. No real
+# applications or WSL are installed by these regression tests.
+$script:optionalCalls = [System.Collections.Generic.List[string]]::new()
+$script:optionalPrompts = 0
+$script:refreshCalls = 0
+$script:optionalInput = ""
+$ManagedApps = @(
+    [pscustomobject]@{ Category = "optional"; Name = "Fixture One"; AppId = "Fixture.One"; Alias = ""; Scope = "user" },
+    [pscustomobject]@{ Category = "optional"; Name = "Fixture Two"; AppId = "Fixture.Two"; Alias = ""; Scope = "" },
+    [pscustomobject]@{ Category = "core"; Name = "Not Optional"; AppId = "Fixture.Core"; Alias = "fixture"; Scope = "user" }
+)
+function Read-Host {
+    param([string]$Prompt)
+    $script:optionalPrompts++
+    return $script:optionalInput
+}
+function Install-WithWinget {
+    param([string]$AppId, [string]$Alias, [string]$Scope, [switch]$Update)
+    $script:optionalCalls.Add("$AppId/$($Update.IsPresent)")
+}
+function Refresh-Path { $script:refreshCalls++ }
+
+$NonInteractive = $false
+$Update = $false
+$script:optionalInput = "2,1-2,2,99,invalid"
+Install-OptionalApps
+Assert (($script:optionalCalls -join ",") -eq "Fixture.One/False,Fixture.Two/False") "Interactive selection did not deduplicate, order, or filter indices."
+Assert ($script:optionalPrompts -eq 1 -and $script:refreshCalls -eq 1) "Interactive selection did not prompt and refresh exactly once."
+
+$script:optionalCalls.Clear()
+$Update = $true
+$script:optionalInput = "2"
+Install-OptionalApps
+Assert (($script:optionalCalls -join ",") -eq "Fixture.Two/True") "Interactive update did not forward the Update switch."
+
+$script:optionalCalls.Clear()
+$script:optionalInput = "0,4,nonsense,2-1"
+Install-OptionalApps
+Assert ($script:optionalCalls.Count -eq 0) "Invalid interactive choices started an install."
+
+$script:optionalCalls.Clear()
+$NonInteractive = $true
+$promptCount = $script:optionalPrompts
+$refreshCount = $script:refreshCalls
+Install-OptionalApps
+Assert ($script:optionalCalls.Count -eq 0 -and $script:optionalPrompts -eq $promptCount -and $script:refreshCalls -eq $refreshCount) "Non-interactive mode prompted or installed optional applications."
+
 # A handled negative test can leave a nonzero native jq exit code in
 # LASTEXITCODE; signal success explicitly only after every assertion passed.
 Write-Host "WinGet and Windows Terminal regression tests passed."

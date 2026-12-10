@@ -11,3 +11,11 @@ GitHub Actions intentionally contains orchestration only. Reusable fixture and a
 The static job also runs `tests/linux/validate-installer.sh`, which sources
 installer functions without installing packages and mocks optional selection,
 AUR updates, and failed downloads to verify cleanup on every path.
+
+## 4A: deterministic checks
+
+The static job installs checksummed `chezmoi` and `actionlint` release
+artifacts and runs Python unit tests for the Git installer manifest contract.
+Actual Debian, Arch, and Windows bootstrap/update integration tests continue
+to provision dependencies normally. The interactive Linux and Windows menus
+are exercised with mocks: no workstation apps or WSL are installed in CI.

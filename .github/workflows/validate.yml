@@ -33,7 +33,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends shellcheck
           mkdir -p "$RUNNER_TEMP/bin"
-          curl -fsLS https://get.chezmoi.io | sh -s -- -b "$RUNNER_TEMP/bin"
+          # Pin the static analyzer's chezmoi binary, not the versions installed
+          # by the production bootstrap paths in the Linux/Windows jobs.
+          chezmoi_version=2.75.0
+          chezmoi_archive="$RUNNER_TEMP/chezmoi.tar.gz"
+          curl -fsSL "https://github.com/twpayne/chezmoi/releases/download/v${chezmoi_version}/chezmoi_${chezmoi_version}_linux_amd64.tar.gz" -o "$chezmoi_archive"
+          echo "b98d9f3b398399417924a8f999b36a3bad6f970d0758897f7299abf437e18f84  $chezmoi_archive" | sha256sum --check
+          tar -xzf "$chezmoi_archive" -C "$RUNNER_TEMP/bin" chezmoi
 
           actionlint_version=1.7.12
           actionlint_archive="$RUNNER_TEMP/actionlint.tar.gz"
@@ -59,6 +65,9 @@ jobs:
 
       - name: Validate manifests
         run: python3 tests/static/validate-manifests.py
+
+      - name: Test manifest validation
+        run: python3 -m unittest discover -s tests/static -p 'test-*.py'
 
       - name: Validate encoded PowerShell bridge
         run: python3 tests/static/check-powershell-bridge.py
