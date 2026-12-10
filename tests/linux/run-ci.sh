@@ -44,6 +44,9 @@ as_ci bash -lc '
 
 as_ci PATH="/home/dotfilesci/.local/bin:$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$repo" GITHUB_WORKSPACE="$repo" D="$distro" C="$commit" bash -lc 'bash "$GITHUB_WORKSPACE/tests/linux/assert-state.sh" "$D" "$C"'
 
+# Exercise fzf's per-invocation temporary query state in the installed Zsh.
+as_ci PATH="/home/dotfilesci/.local/bin:$PATH" GITHUB_WORKSPACE="$repo" bash -lc 'zsh -f "$GITHUB_WORKSPACE/tests/linux/validate-fzf-state.zsh"'
+
 marker="ci-update-marker-${GITHUB_RUN_ID:-local}"
 as_ci DOTFILES_REPO="file://$remote" M="$marker" bash -lc '
     set -euo pipefail

@@ -276,16 +276,6 @@ configure_wsl() {
     fi
 }
 
-install_with_apt() {
-    local package=$1
-    refresh_package_index
-    if dpkg -s "$package" >/dev/null 2>&1 && ! updates_enabled; then
-        printf '%b[Skipping]%b %s is already installed%b\n' "$YELLOW" "$LIGHT" "$package" "$RESET"
-    else
-        sudo apt-get install --yes "$package"
-    fi
-}
-
 install_with_pacman() {
     local package=$1
     refresh_package_index

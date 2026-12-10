@@ -59,21 +59,33 @@ fi
 
 
 fzf_content_search() {
-  rm -f /tmp/rg-fzf-{r,f}
-  local RG_PREFIX="rg --column --line-number --no-heading --color=always --smart-case "
-  local INITIAL_QUERY="${*:-}"
-  fzf --ansi --disabled --query "$INITIAL_QUERY" \
-      --bind "start:reload($RG_PREFIX {q})+unbind(ctrl-r)" \
-      --bind "change:reload:sleep 0.1; $RG_PREFIX {q} || true" \
-      --bind "ctrl-f:unbind(change,ctrl-f)+change-prompt(2. fzf> )+enable-search+rebind(ctrl-r)+transform-query(echo {q} > /tmp/rg-fzf-r; cat /tmp/rg-fzf-f)" \
-      --bind "ctrl-r:unbind(ctrl-r)+change-prompt(1. ripgrep> )+disable-search+reload($RG_PREFIX {q} || true)+rebind(change,ctrl-f)+transform-query(echo {q} > /tmp/rg-fzf-f; cat /tmp/rg-fzf-r)" \
-      --color "hl:-1:underline,hl+:-1:underline:reverse" \
-      --prompt '1. ripgrep> ' \
-      --delimiter : \
-      --header '╱ CTRL-R (ripgrep mode) ╱ CTRL-F (fzf mode) ╱' \
-      --preview "$BAT_COMMAND --color=always {1} --highlight-line {2}" \
-      --preview-window 'up,60%,border-bottom,+{2}+3/3,~3' \
-      --bind 'enter:become(micro {1} +{2})'
+  (
+    # Isolate temporary query state per invocation, including concurrent terminals.
+    local temp_dir
+    temp_dir="$(mktemp -d "${TMPDIR:-/tmp}/rg-fzf.XXXXXXXX")" || return 1
+    trap 'rm -rf -- "$temp_dir"' EXIT
+
+    # fzf actions run in child shells, so they need exported paths.
+    export FZF_RG_QUERY_FILE="$temp_dir/r"
+    export FZF_FZF_QUERY_FILE="$temp_dir/f"
+    : > "$FZF_RG_QUERY_FILE"
+    : > "$FZF_FZF_QUERY_FILE"
+
+    local RG_PREFIX="rg --column --line-number --no-heading --color=always --smart-case "
+    local INITIAL_QUERY="${*:-}"
+    fzf --ansi --disabled --query "$INITIAL_QUERY" \
+        --bind "start:reload($RG_PREFIX {q})+unbind(ctrl-r)" \
+        --bind "change:reload:sleep 0.1; $RG_PREFIX {q} || true" \
+        --bind 'ctrl-f:unbind(change,ctrl-f)+change-prompt(2. fzf> )+enable-search+rebind(ctrl-r)+transform-query(echo {q} > "$FZF_RG_QUERY_FILE"; cat "$FZF_FZF_QUERY_FILE")' \
+        --bind 'ctrl-r:unbind(ctrl-r)+change-prompt(1. ripgrep> )+disable-search+reload('"$RG_PREFIX"' {q} || true)+rebind(change,ctrl-f)+transform-query(echo {q} > "$FZF_FZF_QUERY_FILE"; cat "$FZF_RG_QUERY_FILE")' \
+        --color "hl:-1:underline,hl+:-1:underline:reverse" \
+        --prompt '1. ripgrep> ' \
+        --delimiter : \
+        --header '╱ CTRL-R (ripgrep mode) ╱ CTRL-F (fzf mode) ╱' \
+        --preview "$BAT_COMMAND --color=always {1} --highlight-line {2}" \
+        --preview-window 'up,60%,border-bottom,+{2}+3/3,~3' \
+        --bind 'enter:become(micro {1} +{2})'
+  )
 }
 
 if [[ $- == *i* ]] && command -v zle >/dev/null; then
