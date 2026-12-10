@@ -28,6 +28,11 @@ calls=()
 install_optional_packages <<< ''
 assert_calls ''
 
+# EOF (for example, closed stdin) also means the optional menu was skipped.
+calls=()
+install_optional_packages </dev/null
+assert_calls ''
+
 calls=()
 install_optional_packages <<< '0,4,unknown,2-1'
 assert_calls ''
