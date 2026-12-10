@@ -5,16 +5,16 @@ export PATH="$HOME/.local/bin:$PATH"
 command -v chezmoi >/dev/null 2>&1 || { printf 'chezmoi is required; run bootstrap.sh first.\n' >&2; exit 1; }
 chezmoi update
 
-resolve_repo_root() {
-    local candidate parent
-    for candidate in "$(chezmoi execute-template '{{ .chezmoi.workingTree }}' 2>/dev/null || true)" "$(chezmoi source-path)"; do
-        [[ -n "$candidate" ]] || continue
-        if [[ -f "$candidate/install.sh" ]]; then printf '%s\n' "$candidate"; return; fi
-        parent="$(dirname "$candidate")"
-        if [[ -f "$parent/install.sh" ]]; then printf '%s\n' "$parent"; return; fi
-    done
-    return 1
-}
-
-REPO_ROOT="$(resolve_repo_root)" || { printf 'Unable to resolve the chezmoi working tree.\n' >&2; exit 1; }
+# Resolve the *active* chezmoi checkout, not this script's directory.
+# They can differ in CI and when update.sh is invoked from an older clone.
+REPO_ROOT="$(chezmoi execute-template '{{ .chezmoi.workingTree }}' 2>/dev/null || true)"
+if [[ ! -f "$REPO_ROOT/install.sh" ]]; then
+    SOURCE_ROOT="$(chezmoi source-path 2>/dev/null || true)"
+    if [[ -f "$SOURCE_ROOT/install.sh" ]]; then
+        REPO_ROOT="$SOURCE_ROOT"
+    else
+        REPO_ROOT="$(dirname "$SOURCE_ROOT")"
+    fi
+fi
+[[ -f "$REPO_ROOT/install.sh" ]] || { printf 'Unable to resolve the chezmoi working tree.\n' >&2; exit 1; }
 exec "$REPO_ROOT/install.sh" --update "$@"

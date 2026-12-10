@@ -7,3 +7,7 @@ GitHub Actions intentionally contains orchestration only. Reusable fixture and a
 - `windows/` owns WinGet fixture setup, broken-link migration fixtures, normal-policy assertions, AllSigned assertions, and update fixtures.
 
 `DOTFILES_NONINTERACTIVE=1` is the only CI execution mode. It is also a supported real-world mode: baseline dependencies are installed normally while prompts, GUI/workstation customization, shell changes, and WSL setup are skipped.
+
+The static job also runs `tests/linux/validate-installer.sh`, which sources
+installer functions without installing packages and mocks optional selection,
+AUR updates, and failed downloads to verify cleanup on every path.

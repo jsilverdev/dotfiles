@@ -12,6 +12,7 @@ validate_shell() {
         tests/linux/assert-state.sh
         tests/linux/run-ci.sh
         scripts/linux/cleanup-broken-managed-links.sh
+        tests/linux/validate-installer.sh
         tests/static/validate-source.sh
         home/run_after_95-initialize-gitconfig-local.sh
     )

@@ -48,6 +48,9 @@ jobs:
       - name: Validate shell source
         run: bash tests/static/validate-source.sh shell
 
+      - name: Validate Linux installer regressions
+        run: bash tests/linux/validate-installer.sh
+
       - name: Validate chezmoi source
         run: bash tests/static/validate-source.sh chezmoi
 
