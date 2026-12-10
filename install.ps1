@@ -125,6 +125,26 @@ function Save-ManagedModuleForAllSigned {
     }
 }
 
+# Stable WinGet HRESULTs (not localized console text).
+$WinGetNoApplicationsFound = -1978335212  # 0x8A150014
+$WinGetUpdateNotApplicable = -1978335189 # 0x8A15002B
+
+function Test-WinGetPackageInstalled {
+    param(
+        [Parameter(Mandatory)][string]$AppId,
+        [string]$Alias
+    )
+
+    if ($Alias -and (Get-Command -Name $Alias -ErrorAction SilentlyContinue)) {
+        return $true
+    }
+
+    & winget list --id $AppId --exact --source winget --accept-source-agreements *> $null
+    if ($LASTEXITCODE -eq 0) { return $true }
+    if ($LASTEXITCODE -eq $WinGetNoApplicationsFound) { return $false }
+    throw "WinGet could not query $AppId (exit code $LASTEXITCODE)."
+}
+
 function Install-WithWinget {
     param(
         [Parameter(Mandatory)][string]$AppId,
@@ -133,14 +153,7 @@ function Install-WithWinget {
         [switch]$Update
     )
 
-    $installed = if ($Alias) {
-        $null -ne (Get-Command -Name $Alias -ErrorAction SilentlyContinue)
-    }
-    else {
-        & winget list --id $AppId --exact --source winget --accept-source-agreements *> $null
-        $LASTEXITCODE -eq 0
-    }
-
+    $installed = Test-WinGetPackageInstalled -AppId $AppId -Alias $Alias
     $scopeArgs = @()
     if (-not [string]::IsNullOrWhiteSpace($Scope)) {
         $scopeArgs = @("--scope", $Scope)
@@ -161,19 +174,23 @@ function Install-WithWinget {
         return
     }
 
-    $upgradeCandidates = @(
-        & winget list --upgrade-available --id $AppId --exact --source winget --accept-source-agreements 2>&1 |
-            ForEach-Object { [string]$_ }
-    )
-    $upgradeAvailable = @($upgradeCandidates | Where-Object { $_ -match [regex]::Escape($AppId) }).Count -gt 0
-    if (-not $upgradeAvailable) {
+    # Upgrade directly: WinGet reports 'already current' using a stable HRESULT.
+    # A separate localized list --upgrade-available query is unnecessary.
+    & winget upgrade --id $AppId --exact --source winget @scopeArgs --silent --disable-interactivity --accept-source-agreements --accept-package-agreements
+    if ($LASTEXITCODE -eq $WinGetUpdateNotApplicable) {
         Write-Host "$AppId is already up to date" -ForegroundColor Green
         return
     }
-
-    Write-Host "Updating $AppId..." -ForegroundColor Yellow
-    & winget upgrade --id $AppId --exact --source winget @scopeArgs --silent --disable-interactivity --accept-source-agreements --accept-package-agreements
-    if ($LASTEXITCODE -ne 0) { throw "WinGet could not update $AppId (exit code $LASTEXITCODE)." }
+    if ($LASTEXITCODE -eq $WinGetNoApplicationsFound) {
+        # An executable may exist on PATH even if WinGet cannot match it to an
+        # installed package (for example, tools installed through mise).
+        Write-Warning "$AppId is installed but is not recognized by WinGet for upgrade; skipping."
+        return
+    }
+    if ($LASTEXITCODE -ne 0) {
+        throw "WinGet could not update $AppId (exit code $LASTEXITCODE)."
+    }
+    Write-Host "Updated $AppId" -ForegroundColor Green
 }
 
 function Install-MustHaveApps {
@@ -450,13 +467,49 @@ function Configure-Git {
     Write-Host "Git successfully configured!" -ForegroundColor Green
 }
 
+function Merge-WindowsTerminalSettings {
+    param(
+        [Parameter(Mandatory)][string]$Source,
+        [Parameter(Mandatory)][string]$Destination
+    )
+
+    $directory = Split-Path -Parent $Destination
+    $uniqueId = [guid]::NewGuid().ToString("N")
+    $temporary = Join-Path $directory (".dotfiles-terminal-" + $uniqueId + ".tmp")
+    $backup = Join-Path $directory (".dotfiles-terminal-" + $uniqueId + ".bak")
+
+    try {
+        # Write to a sibling file; never truncate the active settings.json.
+        & jq --indent 4 --slurpfile src $Source '. as $original | $src[0] | to_entries | map(select(.key != "profiles")) | reduce .[] as $item ($original; . * {($item.key): $item.value}) | . * {"profiles": {"defaults": $src[0].profiles.defaults}}' $Destination |
+            Set-Content -LiteralPath $temporary -Encoding utf8
+        if ($LASTEXITCODE -ne 0) {
+            throw "Windows Terminal JSON merge failed (jq exit code $LASTEXITCODE)."
+        }
+
+        # Require parseable JSON before replacing the existing configuration.
+        $null = Get-Content -LiteralPath $temporary -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        # Windows-only settings: replace with a backup on the same volume.
+        # A failed merge cannot truncate the original settings file.
+        [IO.File]::Replace($temporary, $Destination, $backup)
+    }
+    finally {
+        Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Configure-WindowsTerminal {
     $source = Join-Path $RepoRoot "assets\win-terminal\config.json"
     $destination = Join-Path $env:LOCALAPPDATA "Packages\Microsoft.WindowsTerminal_8wekyb3d8bbwe\LocalState\settings.json"
-    if (-not (Test-Path -LiteralPath $destination)) { Write-Host "Windows Terminal settings file not found. Skipping configuration." -ForegroundColor Yellow; return }
-    if (-not (Get-Command jq -ErrorAction SilentlyContinue)) { Write-Host "jq is unavailable. Skipping Windows Terminal configuration." -ForegroundColor Yellow; return }
-    & jq --indent 4 --slurpfile src $source '. as $original | $src[0] | to_entries | map(select(.key != "profiles")) | reduce .[] as $item ($original; . * {($item.key): $item.value}) | . * {"profiles": {"defaults": $src[0].profiles.defaults}}' $destination | Set-Content -Path $destination
-    if ($LASTEXITCODE -ne 0) { throw "Windows Terminal configuration merge failed." }
+    if (-not (Test-Path -LiteralPath $destination -PathType Leaf)) {
+        Write-Host "Windows Terminal settings file not found. Skipping configuration." -ForegroundColor Yellow
+        return
+    }
+    if (-not (Get-Command jq -ErrorAction SilentlyContinue)) {
+        Write-Host "jq is unavailable. Skipping Windows Terminal configuration." -ForegroundColor Yellow
+        return
+    }
+    Merge-WindowsTerminalSettings -Source $source -Destination $destination
 }
 
 Refresh-Path

@@ -117,6 +117,10 @@ jobs:
           set "E=%ERRORLEVEL%"
           popd
           exit /b %E%
+      - name: Validate Windows installer regressions
+        shell: pwsh
+        run: ./tests/windows/validate-installers.ps1
+
       - name: Assert broken managed-link cleanup
         shell: pwsh
         run: ./tests/windows/assert-migration.ps1

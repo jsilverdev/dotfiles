@@ -303,8 +303,9 @@ install_mise_en_place() {
         return
     fi
     sudo install -dm 755 /etc/apt/keyrings
-    curl -fSs https://mise.jdx.dev/gpg-key.pub | sudo tee /etc/apt/keyrings/mise-archive-keyring.pub >/dev/null
-    echo "deb [signed-by=/etc/apt/keyrings/mise-archive-keyring.pub arch=$mise_arch] https://mise.jdx.dev/deb stable main" | sudo tee /etc/apt/sources.list.d/mise.list >/dev/null
+    # The upstream key is ASCII-armored: APT expects a .asc keyring for it.
+    curl -fsSL https://mise.jdx.dev/gpg-key.pub | sudo tee /etc/apt/keyrings/mise-archive-keyring.asc >/dev/null
+    echo "deb [signed-by=/etc/apt/keyrings/mise-archive-keyring.asc arch=$mise_arch] https://mise.jdx.dev/deb stable main" | sudo tee /etc/apt/sources.list.d/mise.list >/dev/null
     sudo apt-get update
     sudo apt-get install --yes mise
 }
