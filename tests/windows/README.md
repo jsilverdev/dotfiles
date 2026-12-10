@@ -8,3 +8,15 @@ The Windows jobs exercise the real non-interactive bootstrap and update paths un
 - `assert-allsigned.ps1` validates signatures, trusted certificate state, modules, and profile startup under `AllSigned`.
 
 Scripts executed after `AllSigned` becomes effective must run through the repository CMD signing bridge.
+
+## Shared CI matrix
+
+The workflow uses one Windows matrix with the existing `windows` and
+`windows-allsigned` check names. Both entries prepare fixtures, bootstrap,
+assert the installed state, run the update fixture, and reassert the state.
+
+`run-assertions.cmd bootstrap|update` dispatches the same checks according to
+`DOTFILES_CI_POLICY` (`normal` or `allsigned`). Only the `allsigned` mode
+uses `scripts/windows/invoke-ps-script.cmd` to sign and run PowerShell tests.
+The AllSigned policy setup and smoke test remain exclusive to that matrix
+entry. Installer mock regressions run only in the normal Windows entry.
