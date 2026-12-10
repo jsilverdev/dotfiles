@@ -474,7 +474,9 @@ function Merge-WindowsTerminalSettings {
     )
 
     $directory = Split-Path -Parent $Destination
-    $temporary = Join-Path $directory (".dotfiles-terminal-" + [guid]::NewGuid().ToString("N") + ".tmp")
+    $uniqueId = [guid]::NewGuid().ToString("N")
+    $temporary = Join-Path $directory (".dotfiles-terminal-" + $uniqueId + ".tmp")
+    $backup = Join-Path $directory (".dotfiles-terminal-" + $uniqueId + ".bak")
 
     try {
         # Write to a sibling file; never truncate the active settings.json.
@@ -486,12 +488,13 @@ function Merge-WindowsTerminalSettings {
 
         # Require parseable JSON before replacing the existing configuration.
         $null = Get-Content -LiteralPath $temporary -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-        # Move-overwrite is supported on both Windows and Linux in PowerShell 7.
-        # The sibling temp file is on the same volume as the original.
-        [IO.File]::Move($temporary, $Destination, $true)
+        # Windows-only settings: replace with a backup on the same volume.
+        # A failed merge cannot truncate the original settings file.
+        [IO.File]::Replace($temporary, $Destination, $backup)
     }
     finally {
         Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue
     }
 }
 
