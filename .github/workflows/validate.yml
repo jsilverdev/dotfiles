@@ -64,6 +64,10 @@ jobs:
         shell: pwsh
         run: ./tests/static/validate-powershell.ps1
 
+      - name: Validate installer regressions
+        shell: pwsh
+        run: ./tests/static/validate-installers.ps1
+
   linux:
     name: linux-${{ matrix.distro }}
     runs-on: ubuntu-24.04

@@ -48,4 +48,11 @@ for name in ("packages-debian.txt", "packages-arch.txt", "required-commands.txt"
     if len(lines) != len(set(lines)):
         raise SystemExit(f"{name} contains duplicates")
 
+# APT only accepts ASCII-armored keyrings with .asc (or binary with .gpg).
+linux_installer = (root / "install.sh").read_text(encoding="utf-8")
+if "mise-archive-keyring.asc" not in linux_installer or "signed-by=/etc/apt/keyrings/mise-archive-keyring.asc" not in linux_installer:
+    raise SystemExit("mise APT repository must reference the ASCII-armored .asc keyring")
+if "mise-archive-keyring.pub" in linux_installer:
+    raise SystemExit("mise APT repository uses a nonstandard .pub keyring extension")
+
 print("manifest-validation-ok")
