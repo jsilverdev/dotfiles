@@ -1,12 +1,14 @@
 #!/usr/bin/env zsh
-set -eu
 
 repo_root="${GITHUB_WORKSPACE:?GITHUB_WORKSPACE is required}"
 test_dir="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-fzf-test.XXXXXXXX")" || exit 1
 trap 'rm -rf -- "$test_dir"' EXIT
 
 # Source the real configuration and override only the interactive fzf command.
+# Source as in an interactive Zsh session; the startup configuration does
+# not require nounset and third-party init scripts may expect unset variables.
 source "$repo_root/home/dot_config/zsh/lib/utilities.zsh"
+set -eu
 
 export FZF_TEST_LOG="$test_dir/state-paths"
 fzf() {
