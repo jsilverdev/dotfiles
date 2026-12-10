@@ -181,6 +181,12 @@ function Install-WithWinget {
         Write-Host "$AppId is already up to date" -ForegroundColor Green
         return
     }
+    if ($LASTEXITCODE -eq $WinGetNoApplicationsFound) {
+        # An executable may exist on PATH even if WinGet cannot match it to an
+        # installed package (for example, tools installed through mise).
+        Write-Warning "$AppId is installed but is not recognized by WinGet for upgrade; skipping."
+        return
+    }
     if ($LASTEXITCODE -ne 0) {
         throw "WinGet could not update $AppId (exit code $LASTEXITCODE)."
     }
@@ -480,7 +486,9 @@ function Merge-WindowsTerminalSettings {
 
         # Require parseable JSON before replacing the existing configuration.
         $null = Get-Content -LiteralPath $temporary -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-        [IO.File]::Replace($temporary, $Destination, $null)
+        # Move-overwrite is supported on both Windows and Linux in PowerShell 7.
+        # The sibling temp file is on the same volume as the original.
+        [IO.File]::Move($temporary, $Destination, $true)
     }
     finally {
         Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue

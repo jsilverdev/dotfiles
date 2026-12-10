@@ -54,6 +54,16 @@ Install-WithWinget -AppId "Fixture.Example" -Alias "__dotfiles_test_absent__" -U
 Assert ($script:calls.Count -eq 2) "Upgrade path failed."
 $script:calls.Clear()
 
+# The executable can be installed (for example via mise) even when WinGet
+# cannot match the package ID for an upgrade. This is not an installer failure.
+function __dotfiles_test_present__ { }
+$script:calls.Clear()
+$script:responses.Enqueue($WinGetNoApplicationsFound)
+Install-WithWinget -AppId "Fixture.Example" -Alias "__dotfiles_test_present__" -Update
+Assert ($script:calls.Count -eq 1 -and $script:calls[0].StartsWith("upgrade ")) "Unrecognized package upgrade must be skipped."
+Assert ($script:responses.Count -eq 0) "Unrecognized package upgrade left unexpected responses."
+$script:calls.Clear()
+
 # Unexpected upgrade errors must propagate.
 $script:responses.Enqueue(0)
 $script:responses.Enqueue(7)
