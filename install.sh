@@ -158,18 +158,18 @@ github_release_asset_url() {
     jq -er --arg asset_regex "$asset_regex" 'first(.assets[]?.browser_download_url | select(test($asset_regex)))' <<< "$release"
 }
 
-install_github_deb_asset() {
+install_github_deb_asset() (
     local repo=$1 asset_regex=$2 asset_url tmp_dir deb_file
     asset_url="$(github_release_asset_url "$repo" "$asset_regex")" || {
         printf '%bCould not find a matching release asset for %s.%b\n' "$RED" "$repo" "$RESET" >&2
         return 1
     }
-    tmp_dir="$(mktemp -d)"
+    tmp_dir="$(mktemp -d)" || return 1
+    trap 'rm -rf -- "$tmp_dir"' EXIT
     deb_file="$tmp_dir/${asset_url##*/}"
-    if ! curl -fL "$asset_url" -o "$deb_file"; then rm -rf "$tmp_dir"; return 1; fi
-    if ! sudo dpkg -i "$deb_file"; then rm -rf "$tmp_dir"; return 1; fi
-    rm -rf "$tmp_dir"
-}
+    curl -fL "$asset_url" -o "$deb_file" || return $?
+    sudo dpkg -i "$deb_file"
+)
 
 debian_release_arch() { [[ "$arch" == "aarch64" ]] && printf 'arm64\n' || printf '%s\n' "$arch"; }
 
@@ -190,24 +190,20 @@ install_fzf() {
 }
 install_vivid() { local a; a="$(debian_release_arch)"; install_github_deb_asset "sharkdp/vivid" "vivid_.*_${a}\\.deb$"; }
 install_delta() { local a; a="$(debian_release_arch)"; install_github_deb_asset "dandavison/delta" "git-delta_.*_${a}\\.deb$"; }
-install_starship() {
+install_starship() (
     local installer attempt
-    installer="$(mktemp)"
-    if ! curl --retry 4 --retry-delay 2 --retry-all-errors -fsSL https://starship.rs/install.sh -o "$installer"; then
-        rm -f "$installer"
-        return 1
-    fi
+    installer="$(mktemp)" || return 1
+    trap 'rm -f -- "$installer"' EXIT
+    curl --retry 4 --retry-delay 2 --retry-all-errors -fsSL https://starship.rs/install.sh -o "$installer" || return $?
     # The upstream installer downloads a release asset; retry transient failures.
     for attempt in 1 2 3; do
         if sh "$installer" -y -b "$HOME/.local/bin"; then
-            rm -f "$installer"
             return 0
         fi
         (( attempt < 3 )) && sleep "$attempt"
     done
-    rm -f "$installer"
     return 1
-}
+)
 install_sheldon() {
     local -a args=(--repo rossmacarthur/sheldon --to "$HOME/.local/bin")
     updates_enabled && args+=(--force)
@@ -225,18 +221,23 @@ install_debian_packages() {
     check_package_or_run sheldon install_sheldon
 }
 
-install_yay() {
-    if command -v yay >/dev/null 2>&1 && ! updates_enabled; then
-        printf '%b[Skipping]%b yay is already installed%b\n' "$YELLOW" "$LIGHT" "$RESET"
+install_yay() (
+    if command -v yay >/dev/null 2>&1; then
+        if updates_enabled; then
+            # Update only yay, not every AUR package on the workstation.
+            yay -S --needed --noconfirm yay
+        else
+            printf '%b[Skipping]%b yay is already installed%b\n' "$YELLOW" "$LIGHT" "$RESET"
+        fi
         return
     fi
-    sudo pacman -S --needed --noconfirm git base-devel
+    sudo pacman -S --needed --noconfirm git base-devel || return $?
     local tmp_dir
-    tmp_dir="$(mktemp -d)"
-    git clone https://aur.archlinux.org/yay.git "$tmp_dir/yay"
+    tmp_dir="$(mktemp -d)" || return 1
+    trap 'rm -rf -- "$tmp_dir"' EXIT
+    git clone https://aur.archlinux.org/yay.git "$tmp_dir/yay" || return $?
     (cd "$tmp_dir/yay" && makepkg -si --noconfirm --needed)
-    rm -rf "$tmp_dir"
-}
+)
 
 install_arch_packages() { install_arch_manifest; install_yay; }
 
@@ -310,68 +311,89 @@ install_mise_en_place() {
     sudo apt-get install --yes mise
 }
 
-install_docker() {
+install_docker() (
     local script
-    script="$(mktemp)"
-    curl -fsSL https://get.docker.com -o "$script"
-    sudo sh "$script"
-    rm -f "$script"
+    script="$(mktemp)" || return 1
+    trap 'rm -f -- "$script"' EXIT
+    curl -fsSL https://get.docker.com -o "$script" || return $?
+    sudo sh "$script" || return $?
     sudo usermod -aG docker "${USER:-$(id -un)}"
-}
+)
 install_dagger() { curl -fsSL https://dl.dagger.io/dagger/install.sh | BIN_DIR="$HOME/.local/bin" sh; }
+
+install_optional_package() {
+    local package=$1
+    case "$DISTRO:$package" in
+        debian:mise-en-place) check_package_or_run mise install_mise_en_place ;;
+        debian:docker) check_package_or_run docker install_docker ;;
+        debian:dagger) check_package_or_run dagger install_dagger ;;
+        arch:mise-en-place) install_with_pacman mise ;;
+        arch:docker) install_with_pacman docker ;;
+        arch:dagger) install_with_pacman dagger ;;
+        *) printf 'Unknown optional package or distribution: %s:%s\n' "$DISTRO" "$package" >&2; return 1 ;;
+    esac
+}
 
 install_optional_packages() {
     if noninteractive_enabled; then
         printf '%bSkipping optional package selection in non-interactive mode.%b\n' "$YELLOW" "$RESET"
         return
     fi
-    local packages=(
-        "mise-en-place|deb:check_package_or_run mise install_mise_en_place|arch:install_with_pacman mise"
-        "docker|deb:check_package_or_run docker install_docker|arch:install_with_pacman docker"
-        "dagger|deb:check_package_or_run dagger install_dagger|arch:install_with_pacman dagger"
-    )
+
+    local -a packages=(mise-en-place docker dagger)
     printf '\n%bChoose optional packages to install:%b\n' "$CYAN" "$RESET"
     local i
     for i in "${!packages[@]}"; do
-        IFS='|' read -r -a pkg_info <<< "${packages[i]}"
-        printf '%b%d. %s%b\n' "$CYAN" "$((i + 1))" "${pkg_info[0]}" "$RESET"
+        printf '%b%d. %s%b\n' "$CYAN" "$((i + 1))" "${packages[i]}" "$RESET"
     done
+    local user_input
     read -r -p "Enter choices (e.g. 1-3,5) or press Enter to skip: " user_input
     [[ -n "$user_input" ]] || return
-    local -a selected_indices=()
-    local sel start end
+
+    local -a selected_indices=() selections=()
+    local sel start end index
     IFS=',' read -r -a selections <<< "${user_input// /}"
     for sel in "${selections[@]}"; do
         if [[ "$sel" =~ ^[0-9]+-[0-9]+$ ]]; then
             IFS='-' read -r start end <<< "$sel"
-            for ((i=start; i<=end; i++)); do (( i >= 1 && i <= ${#packages[@]} )) && selected_indices+=("$i"); done
+            if (( start <= end )); then
+                for ((i=start; i<=end; i++)); do
+                    (( i >= 1 && i <= ${#packages[@]} )) && selected_indices+=("$i")
+                done
+            fi
         elif [[ "$sel" =~ ^[0-9]+$ ]] && (( sel >= 1 && sel <= ${#packages[@]} )); then
             selected_indices+=("$sel")
         fi
     done
-    (( ${#selected_indices[@]} > 0 )) || { printf '%bNo valid selection.%b\n' "$YELLOW" "$RESET"; return; }
+
+    (( ${#selected_indices[@]} > 0 )) || {
+        printf '%bNo valid selection.%b\n' "$YELLOW" "$RESET"
+        return
+    }
     mapfile -t selected_indices < <(printf '%s\n' "${selected_indices[@]}" | sort -nu)
-    local index idx deb_func arch_func
     for index in "${selected_indices[@]}"; do
-        idx=$((index - 1))
-        IFS='|' read -r -a pkg_info <<< "${packages[idx]}"
-        deb_func="${pkg_info[1]#deb:}"
-        arch_func="${pkg_info[2]#arch:}"
-        case "$DISTRO" in debian) eval "$deb_func" ;; arch) eval "$arch_func" ;; esac
+        install_optional_package "${packages[index - 1]}"
     done
 }
 
-parse_args "$@"
-pre_setup_tasks
-configure_git
-install_must_have_packages
-setup_sheldon_plugins
+main() {
+    parse_args "$@"
+    pre_setup_tasks
+    configure_git
+    install_must_have_packages
+    setup_sheldon_plugins
 
-if noninteractive_enabled; then
-    printf '%bSkipping shell and WSL customization in non-interactive mode.%b\n' "$YELLOW" "$RESET"
-else
-    setup_default_shell
-    configure_wsl
+    if noninteractive_enabled; then
+        printf '%bSkipping shell and WSL customization in non-interactive mode.%b\n' "$YELLOW" "$RESET"
+    else
+        setup_default_shell
+        configure_wsl
+    fi
+
+    install_optional_packages
+}
+
+# Allow sourcing the functions from isolated regression tests without installing.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
 fi
-
-install_optional_packages
