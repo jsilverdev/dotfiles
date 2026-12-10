@@ -35,21 +35,22 @@ calls=()
 install_optional_packages <<< '3,1'
 assert_calls 'pacman:mise pacman:dagger'
 
-# A previously installed yay should be upgraded in place, not rebuilt.
-yay() { calls+=("yay:$*"); }
+# Subshell installers cannot update arrays in the parent. Capture the
+# simulated yay invocation in a file to verify its arguments.
+fixture="$(mktemp -d)"
+trap 'rm -rf -- "$fixture"' EXIT
+yay_log="$fixture/yay.log"
+yay() { printf '%s\n' "$*" >> "$yay_log"; }
 UPDATE=true
-calls=()
 install_yay
-assert_calls 'yay:-S --needed --noconfirm yay'
+[[ "$(cat "$yay_log")" == '-S --needed --noconfirm yay' ]] || fail 'yay update did not use the package manager'
 UPDATE=false
-calls=()
+: > "$yay_log"
 install_yay
-assert_calls ''
+[[ ! -s "$yay_log" ]] || fail 'already installed yay was rebuilt outside update mode'
 unset -f yay
 
 # Downloads/builds may fail. Every installer must remove its temporary files.
-fixture="$(mktemp -d)"
-trap 'rm -rf -- "$fixture"' EXIT
 mkdir -p "$fixture/tmp"
 export TMPDIR="$fixture/tmp"
 assert_clean_temp() {
