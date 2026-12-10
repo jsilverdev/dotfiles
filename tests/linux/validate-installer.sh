@@ -25,6 +25,24 @@ install_optional_packages <<< '3-1,99'
 assert_calls ''
 
 calls=()
+install_optional_packages <<< ''
+assert_calls ''
+
+# EOF (for example, closed stdin) also means the optional menu was skipped.
+calls=()
+install_optional_packages </dev/null
+assert_calls ''
+
+calls=()
+install_optional_packages <<< '0,4,unknown,2-1'
+assert_calls ''
+
+# An unknown optional package or distro must not evaluate arbitrary commands.
+if install_optional_package unexpected-package 2>/dev/null; then
+    fail 'unknown optional package was accepted'
+fi
+
+calls=()
 NON_INTERACTIVE=true
 install_optional_packages
 assert_calls ''

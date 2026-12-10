@@ -20,3 +20,9 @@ assert the installed state, run the update fixture, and reassert the state.
 uses `scripts/windows/invoke-ps-script.cmd` to sign and run PowerShell tests.
 The AllSigned policy setup and smoke test remain exclusive to that matrix
 entry. Installer mock regressions run only in the normal Windows entry.
+
+`validate-installers.ps1` also uses mocked manifests, prompts, and WinGet
+calls to exercise interactive optional selections (ranges, deduplication,
+invalid choices, update forwarding) and ensure non-interactive operation
+never prompts. This unit-level coverage does not launch Windows optional
+applications or WSL.

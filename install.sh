@@ -347,8 +347,8 @@ install_optional_packages() {
         printf '%b%d. %s%b\n' "$CYAN" "$((i + 1))" "${packages[i]}" "$RESET"
     done
     local user_input
-    read -r -p "Enter choices (e.g. 1-3,5) or press Enter to skip: " user_input
-    [[ -n "$user_input" ]] || return
+    read -r -p "Enter choices (e.g. 1-3,5) or press Enter to skip: " user_input || return 0
+    [[ -n "$user_input" ]] || return 0
 
     local -a selected_indices=() selections=()
     local sel start end index
